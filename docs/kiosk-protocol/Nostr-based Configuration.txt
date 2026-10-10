@@ -1,0 +1,82 @@
+Decentralized Remote Management Using Nostr
+
+One of the long-term goals for the K1 platform is to eliminate the dependency on K1-operated infrastructure for the day-to-day operation of our Bitcoin vending machines.
+
+Today, each kiosk periodically connects to a central K1 server to download its configuration, report activity, receive media files, and eventually software updates. While this approach has been practical during the early stages of the project, it creates an unnecessary dependency on K1's infrastructure. If the central service becomes unavailable due to maintenance, network outages, legal restrictions, or even the eventual discontinuation of K1 as a company, deployed machines would lose an important part of their functionality.
+
+Our vision is that every K1 kiosk should ultimately be self-sovereign, much like Bitcoin itself. Once a machine has been purchased, it should continue operating independently of K1, with the owner retaining full control over configuration, updates, and liquidity.
+
+A fundamental design principle of this project is that K1 should never require possession of an operator's Bitcoin keys, wallet credentials, Nostr private keys, or administrator credentials in order to manage a deployed kiosk. Any optional K1-operated services should function solely as communication infrastructure and software distribution mechanisms, never as custodians of customer identities or assets.
+
+To achieve this, the platform will use Nostr as the primary transport for remote administration.
+
+Nostr is used solely as a decentralized messaging protocol for authenticated command delivery. It is not being used as a social platform, but as an open, resilient communication layer between a kiosk and its authorized administrators.
+
+Every kiosk permanently stores a Nostr key pair that serves as its cryptographic identity, replacing the concept of a centrally assigned device identifier. Reusing or deriving this identity from the existing Bitcoin wallet seed may be considered, provided it does not weaken the security or recoverability of either system. Likewise, every administrator has their own independent Nostr identity.
+
+The kiosk maintains a list of trusted administrator public keys. Only commands signed by one of those trusted keys are accepted. Ownership of the machine is therefore determined cryptographically rather than through accounts stored on a central server.
+
+Pairing a new administrator must require physical access to the machine. Remote pairing is intentionally not supported. The exact user interaction is implementation-defined, but it must require unlocking the machine enclosure, entering configuration mode, and explicitly approving the new administrator from the kiosk itself.
+
+The kiosk must be able to receive encrypted messages addressed to its public key through one or more configured Nostr relays. The mechanism used to communicate with relays is implementation-defined. Configuration changes are intentionally low-frequency, so low latency is desirable but not critical. Configuration changes must only be applied while the machine is displaying the Home Screen in order to prevent conflicts with an active transaction.
+
+When an administrator wishes to change a configuration setting, upload advertising media, request device logs, perform diagnostics, or execute another maintenance task, the management application publishes an encrypted Nostr event addressed specifically to that kiosk. The kiosk verifies the administrator's signature, executes the requested operation, and publishes an encrypted response indicating success or failure.
+
+Web-Based Management Client
+
+The primary user interface for remote administration will be a web-based Nostr management client.
+
+This management client is a core part of the overall architecture. It is intended to allow operators to securely manage one or many kiosks without requiring K1 to operate a centralized management backend or store operator credentials.
+
+All cryptographic operations must be performed on the client device. The management application must never require operators or kiosks to disclose their private keys to K1 or to the server hosting the web application. The web application should function as a client-side application that communicates with Nostr and signs requests using the operator's own Nostr identity.
+
+Organizations that require complete control over their infrastructure should be able to self-host this management client if desired.
+
+However, development of this web-based management client is not part of the current project.
+
+The current project's responsibility is limited to implementing the kiosk-side capabilities required to support remote management. The web-based Nostr client will be developed as a separate, closely related project that consumes those capabilities.
+
+Relay Configuration
+
+Operators may configure one or more Nostr relays from the machine's local configuration interface, including:
+
+K1-operated relays
+Privately operated relays
+Public relays
+Any combination of the above
+
+Operators may also disable Nostr entirely, leaving the kiosk manageable only through its local configuration interface.
+
+The kiosk must continue to operate normally if no relay is configured or if every configured relay becomes unavailable.
+
+Because communication takes place through Nostr relays, neither the administrator nor the kiosk requires a publicly accessible IP address, VPN, port forwarding, or any infrastructure operated by K1. Multiple relays may be configured simultaneously, eliminating dependence on any individual relay operator.
+
+Advantages
+
+This architecture provides several important benefits.
+
+First, K1 is no longer required to operate a centralized configuration service. The company's role shifts from operating infrastructure to developing and maintaining software while optionally providing a public relay and reference management client.
+
+Second, machine operators retain complete ownership of their devices. If K1 were ever to disappear, the kiosks would remain fully manageable because the communication protocol is open and decentralized.
+
+Third, communication becomes significantly more resilient. Messages may traverse multiple independent relays, making the system substantially more tolerant of outages or censorship than a traditional centralized server.
+
+Fourth, security is improved because every administrative action is authenticated using public-key cryptography rather than usernames and passwords stored on a central server. Every command is individually signed and verified before execution.
+
+Finally, this approach closely aligns with the principles behind Bitcoin itself. Just as Bitcoin removes reliance on centralized financial intermediaries, management of the kiosk fleet no longer depends on infrastructure operated by K1. The owner of the machine—not the manufacturer—ultimately controls its operation.
+
+Relationship with Local Administration
+
+Remote management complements rather than replaces local administration.
+
+An operator standing in front of the machine must always be able to unlock the cabinet and manage the kiosk directly through the local configuration interface, even without Internet connectivity.
+
+Nostr extends that same management capability to remote locations while preserving the same ownership and security model.
+
+Architectural Principle
+
+From the kiosk's perspective, there is only a single configuration and management service.
+
+Whether a management request originates from the local web interface, the future web-based Nostr client, or any future communication mechanism, every request must invoke the same internal application services.
+
+Remote management must remain transport-independent. Nostr is the initial remote transport, but the underlying management services must not depend on any specific communication mechanism. This separation allows additional transports to be introduced in the future—such as Bluetooth, USB, or other protocols—without redesigning the kiosk's internal configuration system.

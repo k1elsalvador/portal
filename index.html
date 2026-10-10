@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/png" href="/k1-logo.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>K1 Portal</title>
+
+    <!--
+      Every asset the app could ever need, fetched up front. This is a privacy property, not
+      a performance one: once the identity screen renders, the only thing left to do is type a
+      PIN/passphrase and start clicking around a locally-decrypted key. If any asset (a font
+      subset, the kiosk photo) were instead fetched lazily on first use, the static file host
+      would see a new request at the exact moment that asset was needed -- e.g. a request for
+      kiosk-photo.png the instant the user opens a kiosk's detail page -- which hands a host
+      that has zero access to the key or PIN a timing side-channel on what the user is doing
+      after unlocking. Preloading everything here means the request pattern is identical
+      whether the user sits on the PIN screen for a minute or clicks through the whole app:
+      the server sees one burst of requests at page load and nothing after.
+    -->
+    <link rel="preload" as="font" type="font/woff2" href="/fonts/montserrat-latin-400.woff2" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="/fonts/montserrat-latin-ext-400.woff2" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="/fonts/montserrat-latin-500.woff2" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="/fonts/montserrat-latin-ext-500.woff2" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="/fonts/montserrat-latin-600.woff2" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="/fonts/montserrat-latin-ext-600.woff2" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="/fonts/montserrat-latin-700.woff2" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="/fonts/montserrat-latin-ext-700.woff2" crossorigin />
+    <link rel="preload" as="image" href="/k1-logo.png" />
+    <link rel="preload" as="image" href="/kiosk-photo.png" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

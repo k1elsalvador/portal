@@ -1,0 +1,68 @@
+const en = {
+  invalidNpub: 'Not a valid npub',
+  invalidPubkey: 'Expected a 64-character hex pubkey or an npub',
+  enterRelayToCheck: 'Enter at least one relay to check against',
+  enterRelay: 'Enter at least one relay',
+  relayMustBeWss: 'Relay URLs must start with wss://',
+  pageTitle: 'Add a kiosk',
+  pageDesc:
+    "For kiosks that already trust your key. Enter the kiosk's public key (from its own Nostr tab) and the relay(s) it uses. If you're not an administrator yet, use a remote management invite link from the kiosk's configuration screen instead.",
+  pubkeyLabel: 'Kiosk public key',
+  pubkeyPlaceholder: 'npub1… or 64-character hex',
+  labelLabel: 'Label',
+  labelNote: ' (for your own kiosk list, optional)',
+  labelPlaceholder: 'e.g. Hotel Krone — Lobby',
+  relaysLabel: 'Relay URLs',
+  relaysNote: ' (one per line)',
+  checking: 'Checking…',
+  checkStatus: 'Check status',
+  saveKiosk: 'Save kiosk',
+  waitingForAnswer: 'Waiting for an answer — kiosks can take up to 15 seconds to reply.',
+  timeoutDesc:
+    'No response within 15 seconds. The kiosk might be offline, have remote management turned off, be listening on different relays — or not (yet) trust your key. These all look identical by design. You can still save it and check again later.',
+  respondedWithError: (error: string) => `Kiosk responded with an error: ${error}`,
+  kioskResponded: 'Kiosk responded',
+  responding: 'Responding',
+  software: 'Software',
+  buildLabel: (code: number | string) => `(build ${code})`,
+  remoteManagement: 'Remote management',
+  enabled: 'Enabled',
+  disabled: 'Disabled',
+  supportedMethods: 'Supported methods',
+}
+
+const es: typeof en = {
+  invalidNpub: 'No es un npub válido',
+  invalidPubkey: 'Se esperaba una llave pública hexadecimal de 64 caracteres o un npub',
+  enterRelayToCheck: 'Ingresa al menos un relé para verificar',
+  enterRelay: 'Ingresa al menos un relé',
+  relayMustBeWss: 'Las URL de relé deben empezar con wss://',
+  pageTitle: 'Agregar un kiosco',
+  pageDesc:
+    'Para kioscos que ya confían en tu llave. Ingresa la llave pública del kiosco (desde su propia pestaña de Nostr) y el o los relés que usa. Si aún no eres administrador, usa un enlace de invitación de gestión remota desde la pantalla de configuración del kiosco en su lugar.',
+  pubkeyLabel: 'Llave pública del kiosco',
+  pubkeyPlaceholder: 'npub1… o hexadecimal de 64 caracteres',
+  labelLabel: 'Etiqueta',
+  labelNote: ' (solo para tu propia lista de kioscos, opcional)',
+  labelPlaceholder: 'ej. Hotel Krone — Lobby',
+  relaysLabel: 'URLs de relés',
+  relaysNote: ' (uno por línea)',
+  checking: 'Verificando…',
+  checkStatus: 'Verificar estado',
+  saveKiosk: 'Guardar kiosco',
+  waitingForAnswer: 'Esperando una respuesta — los kioscos pueden tardar hasta 15 segundos en responder.',
+  timeoutDesc:
+    'Sin respuesta en 15 segundos. El kiosco podría estar sin conexión, tener la gestión remota desactivada, estar escuchando en relés distintos — o aún no confiar en tu llave. Todos estos casos se ven idénticos por diseño. Aun así puedes guardarlo y volver a verificar más tarde.',
+  respondedWithError: (error: string) => `El kiosco respondió con un error: ${error}`,
+  kioskResponded: 'El kiosco respondió',
+  responding: 'Respondiendo',
+  software: 'Software',
+  buildLabel: (code: number | string) => `(compilación ${code})`,
+  remoteManagement: 'Gestión remota',
+  enabled: 'Activada',
+  disabled: 'Desactivada',
+  supportedMethods: 'Métodos compatibles',
+}
+
+const addKiosk = { en, es } as const
+export default addKiosk

@@ -1,0 +1,516 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://k1.example/schemas/nostr-configuration-contract.schema.json",
+  "$comment": "Companion schema to docs/nostr-configuration-contract.md. Not itself meant to validate a single instance document — it's a catalog: $defs holds every reusable DTO shape, and the top-level (non-standard, ignored by validators) `methods` map gives each method's params/result as a $ref into $defs. Field names/types are generated directly from the Kotlin source (Gson serializes each data class's Kotlin property names verbatim, camelCase, except DeviceConfigDto which uses explicit @SerializedName PascalCase — see the comment on that $def). Regenerate this file if the Kotlin DTOs change; it is not auto-generated today.",
+  "title": "K1 Nostr Remote Management — Wire Contract Schema",
+
+  "$defs": {
+    "CommandEnvelope": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "v": { "type": "integer", "default": 1, "description": "Envelope-shape version. Omit to mean 1." },
+        "id": { "type": "string", "description": "Caller-generated, unique per request, echoed back in the Response." },
+        "method": { "type": "string", "enum": [
+          "config.get", "config.save",
+          "volume.get", "volume.set", "volume.test",
+          "media.list", "media.setEnabled", "media.delete", "media.addFromUrl",
+          "wifi.get",
+          "k1.status", "k1.command", "k1.log", "k1.log.clear",
+          "liquidity.get", "liquidity.rescan", "liquidity.lightning.resync",
+          "wallet.reset.request", "wallet.reset.status",
+          "transactions.list", "transactions.dashboard",
+          "software.get", "software.check", "software.download.start",
+          "diagnostics.logcat", "diagnostics.crashes",
+          "nostr.status", "status.get"
+        ] },
+        "params": { "description": "Shape depends on `method` — see the top-level `methods` map in this document." },
+        "ts": { "type": "integer", "description": "Informational epoch-seconds timestamp; not enforced by the kiosk." }
+      },
+      "required": ["id", "method"]
+    },
+
+    "ResponseEnvelope": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "v": { "type": "integer" },
+        "id": { "type": "string", "description": "Matches the Command's id. A gated command may produce two Responses with the same id: an immediate deferred:true ack, then a final one once applied." },
+        "ok": { "type": "boolean" },
+        "result": { "description": "Present when ok is true and the method returns data — see the `methods` map." },
+        "error": { "type": "string", "description": "Present only when ok is false." },
+        "deferred": { "type": "boolean", "description": "true only on the immediate ack for a gated command accepted while the kiosk wasn't on the Home Screen." }
+      },
+      "required": ["v", "id", "ok"]
+    },
+
+    "OkAck": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "ok": { "const": true } },
+      "required": ["ok"]
+    },
+
+    "PulseDto": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "Pulse": { "type": "integer" },
+        "Value": { "type": "number" }
+      },
+      "required": ["Pulse", "Value"]
+    },
+
+    "DeviceConfigDto": {
+      "$comment": "Field names are PascalCase (explicit @SerializedName in Kotlin, matching the legacy central-server contract), unlike every other DTO in this file. PublicKey/Model/Status/Id/SerialCode are server-preserved: config.save's params may include them but the kiosk always overwrites them with its own current values before returning the merged result.",
+      "type": "object",
+      "properties": {
+        "Pulses": { "type": "array", "items": { "$ref": "#/$defs/PulseDto" }, "maxItems": 6 },
+        "BillPulses": { "type": "array", "items": { "$ref": "#/$defs/PulseDto" }, "maxItems": 10 },
+        "Name": { "type": "string" },
+        "Model": { "type": "string", "description": "Server-preserved." },
+        "PublicKey": { "type": "string", "description": "Server-preserved." },
+        "Brightness": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "Languages": { "type": "array", "items": { "type": "string", "enum": ["en", "es", "de", "it", "jp"] }, "minItems": 1 },
+        "Commission": { "type": "number" },
+        "MaximumAmount": { "type": "number" },
+        "Currency": { "type": "string" },
+        "CurrencySymbol": { "type": "string" },
+        "BackgroundImage": { "type": ["string", "null"] },
+        "DebugMode": { "type": "integer", "description": "Not the same thing as the K1 Module tab's live Debug Mode toggle (k1.command's DebugOn/DebugOff) — this is a persisted config field, not currently surfaced in the local web UI either." },
+        "Status": { "type": "integer", "description": "Server-preserved." },
+        "Id": { "type": "integer", "description": "Server-preserved." },
+        "SerialCode": { "type": "string", "description": "Server-preserved, read-only." }
+      },
+      "required": ["Pulses", "BillPulses", "Name", "Model", "PublicKey", "Brightness", "Languages", "Commission", "MaximumAmount", "Currency", "CurrencySymbol", "DebugMode", "Status", "Id", "SerialCode"]
+    },
+
+    "K1StatusDto": {
+      "type": "object",
+      "properties": {
+        "connected": { "type": "boolean" },
+        "lastNonce": { "type": ["string", "null"] },
+        "timeSinceLastNonce": { "type": ["integer", "null"], "description": "Seconds ago." },
+        "lastQrValue": { "type": ["string", "null"] },
+        "timeSinceLastQrValue": { "type": ["integer", "null"] },
+        "lastCoinPulse": { "type": ["integer", "null"] },
+        "timeSinceLastCoinPulse": { "type": ["integer", "null"] },
+        "lastBillPulse": { "type": ["integer", "null"] },
+        "timeSinceLastBillPulse": { "type": ["integer", "null"] },
+        "coinEnabled": { "type": "boolean" },
+        "billEnabled": { "type": "boolean" },
+        "qrEnabled": { "type": "boolean" },
+        "debugModeEnabled": { "type": "boolean" }
+      },
+      "required": ["connected", "coinEnabled", "billEnabled", "qrEnabled", "debugModeEnabled"]
+    },
+
+    "LiquidityBalanceDto": {
+      "type": "object",
+      "properties": {
+        "balanceSats": { "type": "integer" },
+        "address": { "type": ["string", "null"] }
+      },
+      "required": ["balanceSats"]
+    },
+
+    "LiquidityDto": {
+      "$comment": "This is the router's plain result. The local HTTP UI additionally decorates each balance with a base64 PNG fundingQr field; the Nostr transport does not — see docs/nostr-configuration-contract.md.",
+      "type": "object",
+      "properties": {
+        "walletInitialized": { "type": "boolean", "description": "False if no wallet seed has ever been created/restored on this device — every other field is then a meaningless zero/null, not a genuinely empty wallet. Wallet setup is machine-screen-only, no remote equivalent." },
+        "lightning": { "$ref": "#/$defs/LiquidityBalanceDto" },
+        "onchain": { "$ref": "#/$defs/LiquidityBalanceDto" },
+        "onchainScanProgress": { "type": ["integer", "null"], "description": "Cumulative address count while a scan is in flight; null when idle." },
+        "onchainRetryAttempt": { "type": ["integer", "null"] },
+        "onchainRetryRemainingMs": { "type": ["integer", "null"] },
+        "onchainScanError": { "type": ["string", "null"], "description": "Message from the most recent failed on-chain scan (full gap-limit scan or the cheap periodic frontier check); null if the last attempt succeeded. A periodic re-check failing does not reset onchain.balanceSats, so without this a stale balance and a confirmed-current one look identical." },
+        "onchainScanErrorAtMs": { "type": ["integer", "null"], "description": "Epoch ms of onchainScanError. Cleared (both fields null) the moment any scan succeeds again." }
+      },
+      "required": ["walletInitialized", "lightning", "onchain"]
+    },
+
+    "WifiStatusDto": {
+      "type": "object",
+      "properties": {
+        "ssid": { "type": ["string", "null"] },
+        "ip": { "type": ["string", "null"] },
+        "connected": { "type": "boolean" }
+      },
+      "required": ["connected"]
+    },
+
+    "SoftwareInfoDto": {
+      "type": "object",
+      "properties": {
+        "versionName": { "type": "string" },
+        "versionCode": { "type": "integer" },
+        "updateAvailable": { "type": "boolean" },
+        "releaseNotes": { "type": "string" },
+        "updateStatus": { "type": "string" },
+        "downloadProgress": { "type": "integer" },
+        "downloadSizeBytes": { "type": "integer" }
+      },
+      "required": ["versionName", "versionCode", "updateAvailable", "releaseNotes", "updateStatus", "downloadProgress", "downloadSizeBytes"]
+    },
+
+    "SoftwareUpdateCheckResultDto": {
+      "type": "object",
+      "properties": {
+        "available": { "type": "boolean" },
+        "releaseNotes": { "type": "string" }
+      },
+      "required": ["available", "releaseNotes"]
+    },
+
+    "NostrAdminDto": {
+      "type": "object",
+      "properties": {
+        "pubkeyHex": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "label": { "type": "string" },
+        "addedAt": { "type": ["integer", "null"], "description": "Epoch ms. Set for a trusted admin, null for a pending request." },
+        "requestedAt": { "type": ["integer", "null"], "description": "Epoch ms. Set for a pending request, null for a trusted admin." },
+        "lastSeenAt": { "type": ["integer", "null"], "description": "Epoch ms of the last validly-signed, trusted event received from this pubkey. Null for a pending request, or a trusted admin never yet seen." }
+      },
+      "required": ["pubkeyHex", "label"]
+    },
+
+    "NostrRelayDto": {
+      "type": "object",
+      "properties": {
+        "url": { "type": "string" },
+        "enabled": { "type": "boolean" },
+        "isDefault": { "type": "boolean", "description": "True for the app-provided wss://relay.k1.sv — can be disabled but never removed." },
+        "connected": { "type": "boolean", "description": "Live, as of the kiosk's last ~10s status refresh — not persisted config." }
+      },
+      "required": ["url", "enabled", "isDefault", "connected"]
+    },
+
+    "NostrStatusDto": {
+      "type": "object",
+      "properties": {
+        "publicKeyHex": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "npub": { "type": "string" },
+        "enabled": { "type": "boolean" },
+        "relays": { "type": "array", "items": { "$ref": "#/$defs/NostrRelayDto" } },
+        "connected": { "type": "boolean", "description": "Live: true if at least one enabled relay is currently connected." },
+        "portalUrl": { "type": "string", "description": "Remote-management portal URL, https://portal.k1.sv by default." },
+        "admins": { "type": "array", "items": { "$ref": "#/$defs/NostrAdminDto" } },
+        "pendingAdminRequest": { "oneOf": [{ "$ref": "#/$defs/NostrAdminDto" }, { "type": "null" }] },
+        "appVersionName": { "type": "string" },
+        "appVersionCode": { "type": "integer" },
+        "supportedMethods": { "type": "array", "items": { "type": "string" }, "description": "See 'Capability discovery' in docs/nostr-configuration-contract.md." }
+      },
+      "required": ["publicKeyHex", "npub", "enabled", "relays", "connected", "portalUrl", "admins", "appVersionName", "appVersionCode", "supportedMethods"]
+    },
+
+    "CashInsertionEvent": {
+      "type": "object",
+      "properties": {
+        "isCoin": { "type": "boolean" },
+        "amount": { "type": "number" }
+      },
+      "required": ["isCoin", "amount"]
+    },
+
+    "PurchaseRecord": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "integer" },
+        "timestamp": { "type": "integer", "description": "Epoch ms." },
+        "fiatAmount": { "type": "number" },
+        "currency": { "type": "string" },
+        "commissionRate": { "type": "number", "description": "Bare percentage. See machineFeeFiat for the cash amount this deducts." },
+        "exchangeRate": { "type": ["number", "null"], "description": "Fiat per sat — raw stored rate. Near-zero and unit-ambiguous on its own; see btcPriceFiat for the same rate as a BTC price. Null for a pre-scan abandonment." },
+        "btcPriceFiat": { "type": ["number", "null"], "description": "exchangeRate expressed as the price of 1 BTC in `currency` (exchangeRate * 1e8) — quoted the way every exchange quotes it, unlike the raw fiat-per-sat exchangeRate. Null under the same condition as exchangeRate." },
+        "machineFeeFiat": { "type": "number", "description": "The machine's commission as a cash amount: fiatAmount * commissionRate / 100." },
+        "amountToSendFiat": { "type": "number", "description": "Cash amount actually converted to sats, after the machine fee: fiatAmount - machineFeeFiat." },
+        "satsAmount": { "type": ["integer", "null"], "description": "Gross sats, before fees — the pre-payment target derived from the cash deposit. Labeled \"Purchase Amount\" in the web UI." },
+        "actualSatsAmount": { "type": ["integer", "null"], "description": "What the payment rail actually confirms was paid (Lightning: Breez SDK Payment.amount). Can differ from satsAmount because an LNURL/lightning-address invoice is only checked against the deposit within a tolerance band (see BreezManager.checkInvoiceAmount) — the invoice, and therefore the actual payout, can legitimately be for a different amount. Null for on-chain rows (no external invoice negotiation to diverge from) and for rows where the payment never resolved an amount." },
+        "userReceivesSats": { "type": ["integer", "null"], "description": "satsAmount - feeSats, floored at 0 — the deterministic quote, distinct from actualSatsAmount above. Null iff satsAmount is null." },
+        "path": { "oneOf": [{ "type": "string", "enum": ["ON_CHAIN", "LIGHTNING"] }, { "type": "null" }] },
+        "destination": { "type": ["string", "null"], "description": "Address or invoice scanned." },
+        "feeSats": { "type": ["integer", "null"], "description": "Mining/routing fee — not the machine's commission (see machineFeeFiat)." },
+        "paymentReference": { "type": ["string", "null"], "description": "txid (on-chain) or Breez Payment.id (Lightning)." },
+        "status": { "type": "string", "enum": ["IN_PROGRESS", "SUCCESS", "FAILED", "PENDING", "ABANDONED"] },
+        "errorMessage": { "type": ["string", "null"] },
+        "cashInsertion": { "type": "array", "items": { "$ref": "#/$defs/CashInsertionEvent" } },
+        "balanceAfterSats": { "type": ["integer", "null"] },
+        "fulfilledAtMs": { "type": ["integer", "null"], "description": "Epoch ms when this row's payment reached a terminal state (SUCCESS/FAILED). Null means not yet resolved. fulfilledAtMs - timestamp is the time-to-fulfillment." },
+        "broadcastSource": { "type": ["string", "null"], "description": "Which ChainDataSource actually broadcast this on-chain payout (its label — e.g. \"bitcoin-nostr-bridge\", \"mempool.space\", or an admin-configured bridge's own label). Null for Lightning rows, any row that never broadcast, and any on-chain row recorded before this field existed — see docs/BRIDGE-CONTRACT built.md." }
+      },
+      "required": ["id", "timestamp", "fiatAmount", "currency", "commissionRate", "status", "cashInsertion"]
+    },
+
+    "TransactionHistoryPage": {
+      "type": "object",
+      "properties": {
+        "items": { "type": "array", "items": { "$ref": "#/$defs/PurchaseRecord" } },
+        "totalCount": { "type": "integer" },
+        "page": { "type": "integer" },
+        "pageSize": { "type": "integer" }
+      },
+      "required": ["items", "totalCount", "page", "pageSize"]
+    },
+
+    "DashboardDayVolume": {
+      "type": "object",
+      "properties": {
+        "dateEpochDay": { "type": "integer" },
+        "onchainFiat": { "type": "number" },
+        "lightningFiat": { "type": "number" }
+      },
+      "required": ["dateEpochDay", "onchainFiat", "lightningFiat"]
+    },
+
+    "DashboardFeeDay": {
+      "type": "object",
+      "properties": {
+        "dateEpochDay": { "type": "integer" },
+        "cumulativeFeeFiat": { "type": "number" }
+      },
+      "required": ["dateEpochDay", "cumulativeFeeFiat"]
+    },
+
+    "DashboardTransactionMetrics": {
+      "type": "object",
+      "properties": {
+        "volumeByDay": { "type": "array", "items": { "$ref": "#/$defs/DashboardDayVolume" }, "description": "7 entries." },
+        "feeSeries": { "type": "array", "items": { "$ref": "#/$defs/DashboardFeeDay" }, "description": "30 entries." }
+      },
+      "required": ["volumeByDay", "feeSeries"]
+    },
+
+    "MediaFileInfo": {
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "sizeBytes": { "type": "integer" },
+        "durationMs": { "type": ["integer", "null"] },
+        "enabled": { "type": "boolean" },
+        "lastPlayed": { "type": "boolean" }
+      },
+      "required": ["name", "sizeBytes", "enabled", "lastPlayed"]
+    },
+
+    "VolumeSetParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "percent": { "type": "integer", "minimum": 0, "maximum": 100 } },
+      "required": ["percent"]
+    },
+    "VolumeGetResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "percent": { "type": "integer" } },
+      "required": ["percent"]
+    },
+
+    "MediaListResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "files": { "type": "array", "items": { "$ref": "#/$defs/MediaFileInfo" } } },
+      "required": ["files"]
+    },
+    "MediaSetEnabledParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "name": { "type": "string" }, "enabled": { "type": "boolean" } },
+      "required": ["name", "enabled"]
+    },
+    "MediaDeleteParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "name": { "type": "string" } },
+      "required": ["name"]
+    },
+    "MediaAddFromUrlParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "url": { "type": "string", "format": "uri" },
+        "filename": { "type": "string", "pattern": "(?i)\\.mp4$" }
+      },
+      "required": ["url", "filename"]
+    },
+
+    "K1CommandParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "command": { "type": "string", "enum": ["CoinOn", "CoinOff", "BillOn", "BillOff", "QrOn", "QrOff", "DebugOn", "DebugOff"] } },
+      "required": ["command"]
+    },
+    "K1CommandResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "status": { "type": "string", "enum": ["SUCCESS", "NOT_INITIALIZED", "IO_ERROR"] } },
+      "required": ["status"]
+    },
+    "K1LogResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "lines": { "type": "array", "items": { "type": "string" }, "description": "Last 100 raw serial lines, JSON or plain-text debug output." } },
+      "required": ["lines"]
+    },
+
+    "WalletResetRequestParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "claimedLossSats": { "type": ["integer", "null"], "description": "Required (and checked server-side) unless both wallets are already empty." } },
+      "required": []
+    },
+    "WalletResetStatusResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "state": { "type": "string", "enum": ["NONE", "PENDING", "DONE"] } },
+      "required": ["state"]
+    },
+
+    "TransactionsListParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": { "type": "string", "enum": ["ON_CHAIN", "LIGHTNING"] },
+        "status": { "type": "string", "enum": ["IN_PROGRESS", "SUCCESS", "FAILED", "PENDING", "ABANDONED"] },
+        "from": { "type": "integer", "description": "Epoch ms, inclusive." },
+        "to": { "type": "integer", "description": "Epoch ms, inclusive." },
+        "page": { "type": "integer", "minimum": 1, "default": 1 },
+        "pageSize": { "type": "integer", "minimum": 1, "maximum": 200, "default": 15 }
+      }
+    },
+
+    "SoftwareDownloadStartResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "message": { "type": "string" } },
+      "required": ["message"]
+    },
+
+    "DiagnosticsLogcatParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "lines": { "type": "integer", "minimum": 1, "maximum": 500, "default": 200, "description": "How many logcat tail lines to request. The result may still hold fewer — see LogcatTailDto.truncated." }
+      }
+    },
+
+    "LogcatTailDto": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "lines": { "type": "array", "items": { "type": "string" }, "description": "Tail of the kiosk app's own logcat buffer (logcat -v time, this process only), oldest first. Volatile — does not survive a reboot; use diagnostics.crashes for anything that already crashed." },
+        "truncated": { "type": "boolean", "description": "True when the oldest lines were dropped to keep the Response under NIP-44's 65,535-byte plaintext ceiling." }
+      },
+      "required": ["lines", "truncated"]
+    },
+
+    "CrashEntryDto": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "timestampMs": { "type": "integer", "description": "Crash instant, epoch ms — for sorting/machine use." },
+        "timestamp": { "type": "string", "description": "Same instant, ISO-8601 with the kiosk's local UTC offset (e.g. 2026-08-06T14:03:22.117-06:00) — display as-is." },
+        "appVersionName": { "type": "string" },
+        "thread": { "type": "string", "description": "Name of the thread the exception escaped from." },
+        "exception": { "type": "string", "description": "Fully-qualified exception class name." },
+        "message": { "type": ["string", "null"] },
+        "stackTrace": { "type": "string", "description": "Summarized: first ~25 frames per cause in the chain, ~6KB max — not the full trace." }
+      },
+      "required": ["timestampMs", "timestamp", "appVersionName", "thread", "exception", "stackTrace"]
+    },
+
+    "DiagnosticsCrashesResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "crashes": { "type": "array", "items": { "$ref": "#/$defs/CrashEntryDto" }, "maxItems": 5, "description": "Newest first. Persistent across app restarts and reboots." }
+      },
+      "required": ["crashes"]
+    },
+
+    "PriceStatusDto": {
+      "type": "object",
+      "properties": {
+        "source": { "type": "string", "description": "The price API's base URL." },
+        "rate": { "type": ["number", "null"], "description": "1 BTC = rate `currency` — the same non-BTC entry the exchange-rate conversion itself reads out of GET /ExchangeRates/{currency}." },
+        "currency": { "type": ["string", "null"] },
+        "lastReadAtMs": { "type": ["integer", "null"], "description": "Epoch ms of the last successful read." }
+      },
+      "required": ["source"]
+    },
+
+    "FeeStatusDto": {
+      "type": "object",
+      "properties": {
+        "satPerVbyte": { "type": ["number", "null"] },
+        "source": { "type": ["string", "null"], "description": "ChainDataSource.label that answered — see PurchaseRecord.broadcastSource." },
+        "lastReadAtMs": { "type": ["integer", "null"], "description": "Epoch ms of this read — always fresh, taken live at the moment status.get was called (no cache, unlike price/update)." }
+      },
+      "required": []
+    },
+
+    "UpdateStatusDto": {
+      "type": "object",
+      "properties": {
+        "source": { "type": "string", "description": "check_update.json's URL." },
+        "latestVersionCode": { "type": ["integer", "null"], "description": "Null until the first successful background check since app start." },
+        "currentVersionCode": { "type": "integer" },
+        "lastCheckedAtMs": { "type": ["integer", "null"] }
+      },
+      "required": ["source", "currentVersionCode"]
+    },
+
+    "SystemStatusDto": {
+      "$comment": "See 'status.get' below. price/onchainFee are null only when that source has never successfully answered since app start (fresh install, never-yet-run poll) — not on a merely-stale-but-once-successful reading. update is always present; its own fields carry the same null-until-first-check meaning.",
+      "type": "object",
+      "properties": {
+        "price": { "oneOf": [{ "$ref": "#/$defs/PriceStatusDto" }, { "type": "null" }] },
+        "onchainFee": { "oneOf": [{ "$ref": "#/$defs/FeeStatusDto" }, { "type": "null" }] },
+        "update": { "$ref": "#/$defs/UpdateStatusDto" }
+      },
+      "required": ["update"]
+    }
+  },
+
+  "methods": {
+    "config.get":              { "gated": false, "params": null, "result": { "$ref": "#/$defs/DeviceConfigDto" } },
+    "config.save":              { "gated": true,  "params": { "$ref": "#/$defs/DeviceConfigDto" }, "result": { "$ref": "#/$defs/DeviceConfigDto" } },
+
+    "volume.get":                { "gated": false, "params": null, "result": { "$ref": "#/$defs/VolumeGetResult" } },
+    "volume.set":                { "gated": false, "params": { "$ref": "#/$defs/VolumeSetParams" }, "result": { "$ref": "#/$defs/OkAck" } },
+    "volume.test":                { "gated": false, "params": null, "result": { "$ref": "#/$defs/OkAck" } },
+
+    "media.list":               { "gated": false, "params": null, "result": { "$ref": "#/$defs/MediaListResult" } },
+    "media.setEnabled":          { "gated": true,  "params": { "$ref": "#/$defs/MediaSetEnabledParams" }, "result": { "$ref": "#/$defs/OkAck" }, "errors": { "404": "File not found" } },
+    "media.delete":              { "gated": true,  "params": { "$ref": "#/$defs/MediaDeleteParams" }, "result": { "$ref": "#/$defs/OkAck" }, "errors": { "404": "File not found" } },
+    "media.addFromUrl":          { "gated": true,  "params": { "$ref": "#/$defs/MediaAddFromUrlParams" }, "result": { "$ref": "#/$defs/OkAck" }, "errors": { "400": "Only .mp4 files are supported", "409": "A file with that name already exists", "413": "File exceeds the 100MB limit" } },
+
+    "wifi.get":                  { "gated": false, "params": null, "result": { "$ref": "#/$defs/WifiStatusDto" } },
+
+    "k1.status":                 { "gated": false, "params": null, "result": { "$ref": "#/$defs/K1StatusDto" } },
+    "k1.command":                { "gated": true,  "params": { "$ref": "#/$defs/K1CommandParams" }, "result": { "$ref": "#/$defs/K1CommandResult" } },
+    "k1.log":                    { "gated": false, "params": null, "result": { "$ref": "#/$defs/K1LogResult" } },
+    "k1.log.clear":              { "gated": false, "params": null, "result": { "$ref": "#/$defs/OkAck" } },
+
+    "liquidity.get":             { "gated": false, "params": null, "result": { "$ref": "#/$defs/LiquidityDto" } },
+    "liquidity.rescan":          { "gated": false, "params": null, "result": { "$ref": "#/$defs/OkAck" } },
+    "liquidity.lightning.resync": { "gated": false, "params": null, "result": { "$ref": "#/$defs/LiquidityDto" } },
+
+    "wallet.reset.request":     { "gated": true,  "params": { "$ref": "#/$defs/WalletResetRequestParams" }, "result": { "$ref": "#/$defs/OkAck" }, "errors": { "409": "Reset already pending, or the stated amount doesn't match the current balance" } },
+    "wallet.reset.status":      { "gated": false, "params": null, "result": { "$ref": "#/$defs/WalletResetStatusResult" } },
+
+    "transactions.list":        { "gated": false, "params": { "$ref": "#/$defs/TransactionsListParams" }, "result": { "$ref": "#/$defs/TransactionHistoryPage" } },
+    "transactions.dashboard":   { "gated": false, "params": null, "result": { "$ref": "#/$defs/DashboardTransactionMetrics" } },
+
+    "software.get":              { "gated": false, "params": null, "result": { "$ref": "#/$defs/SoftwareInfoDto" } },
+    "software.check":            { "gated": false, "params": null, "result": { "$ref": "#/$defs/SoftwareUpdateCheckResultDto" } },
+    "software.download.start":  { "gated": true,  "params": null, "result": { "$ref": "#/$defs/SoftwareDownloadStartResult" } },
+
+    "diagnostics.logcat":        { "gated": false, "params": { "$ref": "#/$defs/DiagnosticsLogcatParams" }, "result": { "$ref": "#/$defs/LogcatTailDto" } },
+    "diagnostics.crashes":       { "gated": false, "params": null, "result": { "$ref": "#/$defs/DiagnosticsCrashesResult" } },
+
+    "nostr.status":              { "gated": false, "params": null, "result": { "$ref": "#/$defs/NostrStatusDto" } },
+
+    "status.get":                { "gated": false, "params": null, "result": { "$ref": "#/$defs/SystemStatusDto" } }
+  }
+}
