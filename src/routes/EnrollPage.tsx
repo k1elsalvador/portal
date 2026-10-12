@@ -29,6 +29,18 @@ function resolveKioskPubkey(raw: string | null): string | undefined {
   return /^[0-9a-f]{64}$/i.test(trimmed) ? trimmed.toLowerCase() : undefined
 }
 
+/** Phones: don't auto-raise the keyboard on load (it covers the form); desktop: do. */
+function hasFinePointer(): boolean {
+  return typeof window.matchMedia === 'function' && window.matchMedia('(pointer: fine)').matches
+}
+
+/** Brings a field into view (clear of the sticky action bar) and focuses it. */
+function revealField(el: HTMLElement | null) {
+  if (!el) return
+  el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  el.focus({ preventScroll: true })
+}
+
 const POLL_INTERVAL_MS = 5_000
 // Generous, but this is purely our own giving-up point -- the request itself may already have
 // gone unnoticed if the operator closed the kiosk's Configuration screen before we even sent it.
@@ -80,6 +92,9 @@ export function EnrollPage() {
   const [candidateLabel, setCandidateLabel] = useState('')
   const [passphrase, setPassphrase] = useState('')
   const [formError, setFormError] = useState<string | undefined>()
+  const nameRef = useRef<HTMLInputElement>(null)
+  const passRef = useRef<HTMLInputElement>(null)
+  const [attempted, setAttempted] = useState(false)
   const kioskLabelTouched = useRef(false)
   const autoStarted = useRef(false)
   const pollHandle = useRef<ReturnType<typeof setInterval> | undefined>(undefined)
@@ -182,9 +197,18 @@ export function EnrollPage() {
     ? Array.from(new Set([...existingKiosk.relays, ...linkRelays]))
     : linkRelays
   const kioskLabelToSave = kioskLabel.trim() || t.defaultKioskLabel(kioskHex.slice(0, 8))
-  const canSend = nameValue.trim() !== '' && (!isLocked || passphrase !== '')
+  const nameMissing = nameValue.trim() === ''
+  const passphraseMissing = isLocked && passphrase === ''
+  const showNameError = attempted && nameMissing
+  const showPassError = attempted && passphraseMissing
 
   async function sendRequest() {
+    // The button is always enabled: a tap with something missing points at the first missing field.
+    if (nameMissing || passphraseMissing) {
+      setAttempted(true)
+      revealField(nameMissing ? nameRef.current : passRef.current)
+      return
+    }
     setFormError(undefined)
     setPhase({ kind: 'sending' })
     try {
@@ -289,7 +313,8 @@ export function EnrollPage() {
                 <KioskPhoto size={44} className="frow-lead" style={{ borderRadius: '50%', padding: 4 }} />
                 <div>
                   <label className="field-label" htmlFor="enroll-kiosk-label">
-                    {t.kioskLabelFieldLabel} <span style={{ fontWeight: 400 }}>{t.kioskLabelFieldNote}</span>
+                    {t.kioskLabelFieldLabel}
+                    {!existingKiosk && <span style={{ fontWeight: 400 }}>{t.kioskLabelFieldNote}</span>}
                   </label>
                   <input
                     id="enroll-kiosk-label"
@@ -314,14 +339,23 @@ export function EnrollPage() {
                   </label>
                   <input
                     id="enroll-candidate-label"
-                    className="input input-block"
+                    ref={nameRef}
+                    className={`input input-block scroll-clear${showNameError ? ' invalid' : ''}`}
                     placeholder={t.yourNamePlaceholder}
                     value={nameValue}
                     readOnly={nameIsFixed}
                     // The name is the one thing a first-time visitor has to fill in.
-                    autoFocus={!nameIsFixed}
+                    autoFocus={!nameIsFixed && hasFinePointer()}
+                    enterKeyHint="go"
+                    aria-invalid={showNameError}
+                    aria-describedby={showNameError ? 'enroll-name-error' : undefined}
                     onChange={(e) => setCandidateLabel(e.target.value)}
                   />
+                  {showNameError && (
+                    <p id="enroll-name-error" className="field-error" role="alert">
+                      {t.nameRequired}
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -342,15 +376,23 @@ export function EnrollPage() {
                       <label className="field-label" htmlFor="enroll-passphrase" style={{ marginTop: 12 }}>
                         {t.passphraseToUnlock}
                       </label>
-                      <input
+                      <PasswordField
                         id="enroll-passphrase"
-                        className="input input-block"
-                        type="password"
+                        ref={passRef}
+                        className={`input input-block scroll-clear${showPassError ? ' invalid' : ''}`}
                         autoComplete="current-password"
+                        enterKeyHint="go"
+                        aria-invalid={showPassError}
+                        aria-describedby={showPassError ? 'enroll-pass-error' : undefined}
                         placeholder={t.passphraseToUnlockPlaceholder}
                         value={passphrase}
                         onChange={(e) => setPassphrase(e.target.value)}
                       />
+                      {showPassError && (
+                        <p id="enroll-pass-error" className="field-error" role="alert">
+                          {t.passphraseRequired}
+                        </p>
+                      )}
                     </>
                   )}
                   {keyIsUnsaved && <p className="faint field-hint">{t.newKeyHint}</p>}
@@ -390,17 +432,19 @@ export function EnrollPage() {
             <strong>{t.timingMattersStrong}</strong> {t.timingMattersBody}
           </div>
           {formError && <p className="error-text" style={{ margin: '0 0 12px' }}>{formError}</p>}
-          <button
-            type="button"
-            className="btn-primary btn-big"
-            disabled={phase.kind === 'sending' || !canSend}
-            onClick={() => void sendRequest()}
-          >
-            {phase.kind === 'sending' ? t.sending : t.sendAdminRequest}
-          </button>
-          <p className="faint" style={{ margin: '12px 0 0', textAlign: 'center', lineHeight: 1.55, fontSize: 11.5 }}>
+          <p className="faint" style={{ margin: '0 0 12px', textAlign: 'center', lineHeight: 1.55, fontSize: 11.5 }}>
             {t.sharesKeyNote}
           </p>
+          <div className="action-bar">
+            <button
+              type="button"
+              className="btn-primary btn-big"
+              disabled={phase.kind === 'sending'}
+              onClick={() => void sendRequest()}
+            >
+              {phase.kind === 'sending' ? t.sending : t.sendAdminRequest}
+            </button>
+          </div>
         </>
       ) : (
         <div className="card">
@@ -584,10 +628,9 @@ function IdentityOptions() {
           <label className="field-label" htmlFor="enroll-backup-pass" style={{ marginTop: 10 }}>
             {t.restorePassphraseLabel}
           </label>
-          <input
+          <PasswordField
             id="enroll-backup-pass"
             className="input input-block"
-            type="password"
             value={backupPassphrase}
             onChange={(e) => setBackupPassphrase(e.target.value)}
           />
@@ -606,6 +649,28 @@ function IdentityOptions() {
   )
 }
 
+/** A password input with a Show/Hide text toggle (clearer than an icon, and fixes mistyping on phones). */
+function PasswordField(props: Omit<React.ComponentProps<'input'>, 'type'>) {
+  const t = useT(enrollDict)
+  const [shown, setShown] = useState(false)
+  const { className, ...rest } = props
+  return (
+    <div className="pw-wrap">
+      <input {...rest} className={`${className ?? ''} pw-input`} type={shown ? 'text' : 'password'} />
+      <button
+        type="button"
+        className="pw-toggle"
+        aria-pressed={shown}
+        // Keep focus (and the phone keyboard) in the field when toggling.
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => setShown((v) => !v)}
+      >
+        {shown ? t.hidePassphrase : t.showPassphrase}
+      </button>
+    </div>
+  )
+}
+
 /** Shown once the kiosk approves a key that has only lived in memory so far. */
 function ProtectKeyForm({ label }: { label: string }) {
   const { protectEphemeral } = useIdentity()
@@ -615,14 +680,21 @@ function ProtectKeyForm({ label }: { label: string }) {
   const [passphraseConfirm, setPassphraseConfirm] = useState('')
   const [error, setError] = useState<string | undefined>()
   const [busy, setBusy] = useState(false)
+  const [attempted, setAttempted] = useState(false)
+  const passRef = useRef<HTMLInputElement>(null)
+  const repeatRef = useRef<HTMLInputElement>(null)
+  const passMissing = attempted && passphrase === ''
+  const repeatMismatch = attempted && passphrase !== '' && passphrase !== passphraseConfirm
 
   return (
     <form
       style={{ textAlign: 'left', maxWidth: 380, margin: '0 auto' }}
       onSubmit={(e) => {
         e.preventDefault()
-        if (passphrase !== passphraseConfirm) {
-          setError(tId.createImportForm.passphraseMismatch)
+        // Always tappable: point at the first field that needs attention instead of staying disabled.
+        if (passphrase === '' || passphrase !== passphraseConfirm) {
+          setAttempted(true)
+          revealField(passphrase === '' ? passRef.current : repeatRef.current)
           return
         }
         setError(undefined)
@@ -639,38 +711,56 @@ function ProtectKeyForm({ label }: { label: string }) {
           <label className="field-label" htmlFor="protect-pass">
             {tId.createImportForm.passphraseLabel}
           </label>
-          <input
+          <PasswordField
             id="protect-pass"
-            className="input input-block"
-            type="password"
-            autoFocus
+            ref={passRef}
+            className={`input input-block scroll-clear${passMissing ? ' invalid' : ''}`}
+            autoFocus={hasFinePointer()}
             autoComplete="new-password"
+            enterKeyHint="next"
+            aria-invalid={passMissing}
+            aria-describedby={passMissing ? 'protect-pass-error' : undefined}
             placeholder={tId.createImportForm.passphrasePlaceholder}
             value={passphrase}
             onChange={(e) => setPassphrase(e.target.value)}
           />
+          {passMissing && (
+            <p id="protect-pass-error" className="field-error" role="alert">
+              {t.protectPassphraseRequired}
+            </p>
+          )}
         </div>
         <div>
           <label className="field-label" htmlFor="protect-pass2">
             {tId.createImportForm.repeatPassphraseLabel}
           </label>
-          <input
+          <PasswordField
             id="protect-pass2"
-            className="input input-block"
-            type="password"
+            ref={repeatRef}
+            className={`input input-block scroll-clear${repeatMismatch ? ' invalid' : ''}`}
             autoComplete="new-password"
+            enterKeyHint="go"
+            aria-invalid={repeatMismatch}
+            aria-describedby={repeatMismatch ? 'protect-pass2-error' : undefined}
             value={passphraseConfirm}
             onChange={(e) => setPassphraseConfirm(e.target.value)}
           />
+          {repeatMismatch && (
+            <p id="protect-pass2-error" className="field-error" role="alert">
+              {tId.createImportForm.passphraseMismatch}
+            </p>
+          )}
         </div>
       </div>
       <div className="notice-warn" style={{ borderRadius: 7, fontSize: 12, marginBottom: 16 }}>
         {tId.createImportForm.noRecoveryNote}
       </div>
       {error && <p className="error-text" style={{ margin: '0 0 12px' }}>{error}</p>}
-      <button className="btn-primary btn-big" type="submit" disabled={busy || !passphrase}>
-        {busy ? tId.createImportForm.working : t.protectAction}
-      </button>
+      <div className="action-bar action-bar-card">
+        <button className="btn-primary btn-big" type="submit" disabled={busy}>
+          {busy ? tId.createImportForm.working : t.protectAction}
+        </button>
+      </div>
     </form>
   )
 }

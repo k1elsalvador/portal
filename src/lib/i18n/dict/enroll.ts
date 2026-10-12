@@ -26,7 +26,9 @@ const en = {
   timingMattersBody:
     'The kiosk only listens for this request while its configuration screen is open on-site. If that screen gets closed first, the request quietly goes nowhere — no error comes back to either side.',
   kioskLabelFieldLabel: 'Kiosk label',
-  kioskLabelFieldNote: ' (for your own kiosk list)',
+  kioskLabelFieldNote: ' (optional, for your own kiosk list)',
+  showPassphrase: 'Show',
+  hidePassphrase: 'Hide',
   kioskLabelPlaceholder: 'e.g. Hotel Krone — Lobby',
   yourNameFieldLabel: 'Your name',
   yourNameFieldNote: ' (shown to the operator)',
@@ -74,6 +76,9 @@ const en = {
   protectTitle: 'Protect your key',
   protectBody: 'Choose a passphrase. It encrypts your key in this browser, and you will need it every time you come back.',
   protectAction: 'Protect key',
+  nameRequired: 'Enter your name. The operator sees it when approving.',
+  passphraseRequired: 'Enter your passphrase to continue.',
+  protectPassphraseRequired: 'Choose a passphrase to protect your key.',
 }
 
 const es: typeof en = {
@@ -101,7 +106,9 @@ const es: typeof en = {
   timingMattersBody:
     'El kiosco solo escucha esta solicitud mientras su pantalla de configuración esté abierta en el sitio. Si esa pantalla se cierra antes, la solicitud simplemente no llega a ningún lado — no se devuelve ningún error a ninguno de los dos lados.',
   kioskLabelFieldLabel: 'Etiqueta del kiosco',
-  kioskLabelFieldNote: ' (para tu propia lista de kioscos)',
+  kioskLabelFieldNote: ' (opcional, para tu propia lista de kioscos)',
+  showPassphrase: 'Mostrar',
+  hidePassphrase: 'Ocultar',
   kioskLabelPlaceholder: 'ej. Hotel Krone — Lobby',
   yourNameFieldLabel: 'Tu nombre',
   yourNameFieldNote: ' (se muestra al operador)',
@@ -151,6 +158,9 @@ const es: typeof en = {
   protectTitle: 'Protege tu llave',
   protectBody: 'Elige una frase de contraseña. Cifra tu llave en este navegador y la necesitarás cada vez que vuelvas.',
   protectAction: 'Proteger llave',
+  nameRequired: 'Escribe tu nombre. El operador lo ve al aprobar.',
+  passphraseRequired: 'Escribe tu frase de contraseña para continuar.',
+  protectPassphraseRequired: 'Elige una frase de contraseña para proteger tu llave.',
 }
 
 const enroll = { en, es } as const
