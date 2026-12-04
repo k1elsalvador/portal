@@ -20,6 +20,7 @@ import { K1ModuleTab } from './kiosk/K1ModuleTab'
 import { LiquidityTab } from './kiosk/LiquidityTab'
 import { DataSourcesTab } from './kiosk/DataSourcesTab'
 import { TransactionsTab } from './kiosk/TransactionsTab'
+import { IncomingTab } from './kiosk/IncomingTab'
 import { SoftwareTab } from './kiosk/SoftwareTab'
 import { DiagnosticsTab } from './kiosk/DiagnosticsTab'
 import { WalletResetTab } from './kiosk/WalletResetTab'
@@ -33,6 +34,7 @@ type TabId =
   | 'liquidity'
   | 'dataSources'
   | 'transactions'
+  | 'incoming'
   | 'software'
   | 'diagnostics'
   | 'danger'
@@ -43,6 +45,7 @@ type TabId =
  * translation dict inside the component (a module-level constant can't call `useT`). */
 const TABS: { id: TabId; requires?: string }[] = [
   { id: 'transactions', requires: 'transactions.list' },
+  { id: 'incoming', requires: 'incoming.list' },
   { id: 'overview' },
   { id: 'config', requires: 'config.get' },
   { id: 'media', requires: 'media.list' },
@@ -71,6 +74,7 @@ export function KioskPage() {
     liquidity: t.tabs.liquidity,
     dataSources: t.tabs.dataSources,
     transactions: t.tabs.transactions,
+    incoming: t.tabs.incoming,
     software: t.tabs.software,
     diagnostics: t.tabs.diagnostics,
     danger: t.tabs.walletReset,
@@ -273,6 +277,7 @@ export function KioskPage() {
           {tab === 'liquidity' && <LiquidityTab ctx={ctx} />}
           {tab === 'dataSources' && <DataSourcesTab ctx={ctx} />}
           {tab === 'transactions' && <TransactionsTab ctx={ctx} />}
+          {tab === 'incoming' && <IncomingTab ctx={ctx} />}
           {tab === 'software' && <SoftwareTab ctx={ctx} />}
           {tab === 'diagnostics' && <DiagnosticsTab ctx={ctx} />}
           {tab === 'danger' && <WalletResetTab ctx={ctx} />}

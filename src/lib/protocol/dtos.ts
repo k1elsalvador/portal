@@ -223,6 +223,52 @@ export interface TransactionHistoryPage {
   pageSize: number
 }
 
+/** Incoming-payment status. Show COMPLETED as "Received"; on-chain PENDING means unconfirmed
+ * when the kiosk last checked. Deliberately a different set from TransactionStatus. */
+export type IncomingPaymentStatus = 'PENDING' | 'COMPLETED' | 'FAILED'
+
+/** A payment received *into* one of the kiosk's wallets (e.g. an operator liquidity top-up) --
+ * the counterpart of PurchaseRecord, which records customer payouts *out*. */
+export interface IncomingPayment {
+  /** Opaque, stable key ("onchain:<txid>:<vout>" / "ln:<paymentId>"). De-dupe on it; don't parse it. */
+  id: string
+  path: TransactionPath
+  amountSats: number
+  /** Lightning only: fee the wallet paid to receive. */
+  feeSats: number | null
+  /** Epoch ms. Lightning: when received. On-chain: when a kiosk wallet scan first *detected* the
+   * output (normally minutes after the deposit) -- not the deposit time itself. */
+  timestamp: number
+  status: IncomingPaymentStatus
+  /** On-chain txid, or Lightning payment id. */
+  reference: string
+  /** On-chain output index. */
+  vout: number | null
+  /** On-chain receive address it landed on. */
+  address: string | null
+  /** Lightning only: LIGHTNING / SPARK / DEPOSIT / TOKEN / WITHDRAW / UNKNOWN. */
+  method: string | null
+  /** Lightning only: invoice description and/or "Comment: <LNURL comment>", truncated to 200 chars.
+   * **Payer-controlled and untrusted** -- render as text only (React escapes it), and neutralize
+   * spreadsheet formulas before it goes into a CSV. */
+  note: string | null
+  /** On-chain only: when the output was first seen confirmed. */
+  confirmedAtMs: number | null
+  /** On-chain only: already in the wallet when the kiosk started tracking incoming payments, so
+   * `timestamp` is when it was first detected, not the deposit date. */
+  isBackfill: boolean
+}
+
+export interface IncomingPaymentPage {
+  /** Newest first. */
+  items: IncomingPayment[]
+  totalCount: number
+  /** Sum of COMPLETED items matching the filter across *all* pages. */
+  completedSats: number
+  page: number
+  pageSize: number
+}
+
 export interface DashboardDayVolume {
   dateEpochDay: number
   onchainFiat: number
@@ -310,7 +356,21 @@ export interface TransactionsListParams {
   from?: number
   /** Epoch ms, inclusive. */
   to?: number
+  /** 1-based; the kiosk clamps anything lower to 1. */
   page?: number
+  pageSize?: number
+}
+
+export interface IncomingListParams {
+  path?: TransactionPath
+  status?: IncomingPaymentStatus
+  /** Epoch ms, inclusive. */
+  from?: number
+  /** Epoch ms, **exclusive** (unlike TransactionsListParams.to). */
+  to?: number
+  /** 1-based; the kiosk clamps anything lower to 1. */
+  page?: number
+  /** Default 15, capped kiosk-side at 25 so a page always fits the NIP-44 size limit. */
   pageSize?: number
 }
 

@@ -2,6 +2,8 @@ import type {
   DeviceConfigDto,
   DiagnosticsCrashesResult,
   DiagnosticsLogcatParams,
+  IncomingListParams,
+  IncomingPaymentPage,
   K1CommandParams,
   K1CommandResult,
   K1LogResult,
@@ -62,12 +64,15 @@ export interface MethodMap {
   'liquidity.get': { params: undefined; result: LiquidityDto; gated: false }
   'liquidity.rescan': { params: undefined; result: OkAck; gated: false }
   'liquidity.lightning.resync': { params: undefined; result: LiquidityDto; gated: false }
+  'liquidity.lightning.resetCache': { params: undefined; result: LiquidityDto; gated: true }
 
   'wallet.reset.request': { params: WalletResetRequestParams; result: OkAck; gated: true }
   'wallet.reset.status': { params: undefined; result: WalletResetStatusResult; gated: false }
 
   'transactions.list': { params: TransactionsListParams | undefined; result: TransactionHistoryPage; gated: false }
   'transactions.dashboard': { params: undefined; result: DashboardTransactionMetrics; gated: false }
+
+  'incoming.list': { params: IncomingListParams | undefined; result: IncomingPaymentPage; gated: false }
 
   'software.get': { params: undefined; result: SoftwareInfoDto; gated: false }
   'software.check': { params: undefined; result: SoftwareUpdateCheckResultDto; gated: false }
@@ -91,6 +96,7 @@ export const GATED_METHODS: ReadonlySet<MethodName> = new Set<MethodName>([
   'media.delete',
   'media.addFromUrl',
   'k1.command',
+  'liquidity.lightning.resetCache',
   'wallet.reset.request',
   'software.download.start',
 ])
@@ -113,10 +119,12 @@ export const METHOD_NAMES: readonly MethodName[] = [
   'liquidity.get',
   'liquidity.rescan',
   'liquidity.lightning.resync',
+  'liquidity.lightning.resetCache',
   'wallet.reset.request',
   'wallet.reset.status',
   'transactions.list',
   'transactions.dashboard',
+  'incoming.list',
   'software.get',
   'software.check',
   'software.download.start',

@@ -253,13 +253,15 @@ same underlying behavior. "Gated" means Home Screen gating (above) applies.
 | `k1.command` | ✓ | `{command}` — one of `CoinOn/CoinOff/BillOn/BillOff/QrOn/QrOff/DebugOn/DebugOff`. |
 | `k1.log` | | |
 | `k1.log.clear` | | |
-| `liquidity.get` | | Returns `{walletInitialized, lightning: {balanceSats, address}, onchain: {balanceSats, address}, onchainScanProgress, onchainRetryAttempt, onchainRetryRemainingMs, onchainScanError, onchainScanErrorAtMs}` — **no `fundingQr`**; render your own QR client-side from `address` if you want one, or just show the address as text. `walletInitialized: false` means no wallet seed has ever been created/restored on this kiosk — every other field is then a meaningless zero/null. Wallet setup is a machine-screen-only flow with no Nostr equivalent (see "What intentionally has no Nostr equivalent" below); show the operator a message pointing them at the kiosk's own screen rather than balances/addresses. `onchainScanError` (null when the last attempt succeeded) and `onchainScanErrorAtMs` (epoch ms) surface the most recent failed on-chain scan — a periodic re-check failing leaves `onchain.balanceSats` at its last-known-good value rather than resetting it, so without these fields a stale balance and a confirmed-current one look identical. Cleared the moment any scan succeeds again. |
+| `liquidity.get` | | Returns `{walletInitialized, lightning: {balanceSats, address}, onchain: {balanceSats, address}, onchainScanProgress, onchainRetryAttempt, onchainRetryRemainingMs, onchainScanError, onchainScanErrorAtMs, lightningState, lightningError}` — **no `fundingQr`**; render your own QR client-side from `address` if you want one, or just show the address as text. `walletInitialized: false` means no wallet seed has ever been created/restored on this kiosk — every other field is then a meaningless zero/null. Wallet setup is a machine-screen-only flow with no Nostr equivalent (see "What intentionally has no Nostr equivalent" below); show the operator a message pointing them at the kiosk's own screen rather than balances/addresses. `onchainScanError` (null when the last attempt succeeded) and `onchainScanErrorAtMs` (epoch ms) surface the most recent failed on-chain scan — a periodic re-check failing leaves `onchain.balanceSats` at its last-known-good value rather than resetting it, so without these fields a stale balance and a confirmed-current one look identical. Cleared the moment any scan succeeds again. `lightningState` (`"not_connected"` \| `"connecting"` \| `"ready"` \| `"error"`) and `lightningError` (the failure message while `"error"`, else null) report the Lightning SDK's connection: `lightning.balanceSats` is only meaningful when `"ready"` — otherwise it's a placeholder 0, so show the state/error instead of "0 sats". While in `"error"` the kiosk retries on its own (backoff up to every 10 min, and immediately on any network change). |
 | `liquidity.rescan` | | |
-| `liquidity.lightning.resync` | | Forces a real network resync of the Lightning balance (`GetInfoRequest(ensureSynced=true)`) rather than the cheap local-only read every other refresh uses, then returns the same shape as `liquidity.get`. A single fast SDK call, not a slow scan — no progress fields, the result is simply current. Use when the Lightning balance looks wrong and hasn't self-corrected via the normal event-driven refreshes. |
+| `liquidity.lightning.resync` | | Forces a real network resync of the Lightning balance (`GetInfoRequest(ensureSynced=true)`) rather than the cheap local-only read every other refresh uses, then returns the same shape as `liquidity.get`. A single fast SDK call, not a slow scan — no progress fields, the result is simply current. Use when the Lightning balance looks wrong and hasn't self-corrected via the normal event-driven refreshes. When Lightning isn't connected (`lightningState` ≠ `"ready"`), reconnects instead; a failed reconnect comes back as `lightningState: "error"` + `lightningError`, not as an error response. A failed resync of a connected SDK returns error 502. |
+| `liquidity.lightning.resetCache` | ✓ | Deletes the Lightning SDK's local storage (its cached view of the wallet; **never** the seed, so funds and the Lightning address are unaffected) and reconnects, forcing a full re-sync from the network. Returns the same shape as `liquidity.get`; a failed reconnect is reported via `lightningState`/`lightningError` like `liquidity.lightning.resync`. Use when the balance stays wrong even after a resync. Gated because Lightning is offline while it re-syncs. Error 409 if no wallet exists or a Lightning payout is mid-send. |
 | `wallet.reset.request` | ✓ | `{claimedLossSats}` — only *requests* a reset. The actual wipe still requires the operator to confirm on the kiosk's own screen; this method just starts that on-device prompt. |
 | `wallet.reset.status` | | Poll this to see whether the operator has acted on a pending request. |
 | `transactions.list` | | `params`: `{path?, status?, from?, to?, page?, pageSize?}` — same filters as the REST endpoint's query params, just as JSON fields instead. |
 | `transactions.dashboard` | | |
+| `incoming.list` | | **New — added after app version 9.2.06**; check `supportedMethods` before showing it. Payments received *into* the kiosk's wallets (operator liquidity top-ups), the counterpart of `transactions.list` (which lists customer payouts *out*). See "Incoming payments" below for the full field reference and portal guidance. `params`: `{path?, status?, from?, to?, page?, pageSize?}` — `path` `ON_CHAIN`/`LIGHTNING`; `status` `PENDING`/`COMPLETED`/`FAILED`; `from` inclusive / `to` exclusive epoch ms; `pageSize` default 15, **capped at 25** (not 200) so a page always fits the NIP-44 size limit. Result: `{items: [IncomingPayment…], totalCount, completedSats, page, pageSize}`, newest first. Not gated. |
 | `software.get` | | |
 | `software.check` | | Side-effect-free — does not start a download. |
 | `software.download.start` | ✓ | |
@@ -268,14 +270,63 @@ same underlying behavior. "Gated" means Home Screen gating (above) applies.
 | `nostr.status` | | Read-only: this kiosk's own pubkey/npub, whether Remote Management is enabled, its relay list (now `{url, enabled, isDefault, connected}` per relay — `connected` is live, as of the last ~10s refresh; `isDefault` marks the app-provided `wss://relay.k1.sv`, which can be disabled but never removed), a top-level `connected` (true if at least one enabled relay is currently connected), `portalUrl` (the configured remote-management portal, `https://portal.k1.sv` by default), its trusted-admin list (each now also carrying `lastSeenAt` — epoch ms of the last validly-signed, trusted event received from that pubkey, or absent if never seen), `appVersionName`/`appVersionCode`, and `supportedMethods` (see "Capability discovery" above). Relay list, portal-URL, and *actually* trusting/revoking an administrator are **not** exposed over Nostr at all — only readable here (see "Identity and trust model" above). *Requesting* to become an administrator is the one exception: see the `3912` Pairing Request. |
 | `status.get` | | Read-only snapshot, identical to the local Configuration UI's Data Sources tab: `price` (`{source, rate, currency, lastReadAtMs}` — `rate` is "1 BTC = `rate` `currency`", or `null` if no price has ever been read since app start), `onchainFee` (`{satPerVbyte, source, lastReadAtMs}` — a fresh live read every call, not cached; `source` is the answering `ChainDataSource.label`, same value that appears in `PurchaseRecord.broadcastSource`; `null` if every chain data source failed), and `update` (`{source, latestVersionCode, currentVersionCode, lastCheckedAtMs}`, always present — `latestVersionCode`/`lastCheckedAtMs` are `null` until the first background update check since app start). |
 
+### Incoming payments (`incoming.list`)
+
+Lets the portal show the same "Incoming Payments" view the kiosk's local admin page has: a
+filterable, paginated list of payments the kiosk *received*, with a detail view and export.
+
+**Item fields** (`IncomingPayment` in the schema):
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string | Opaque, stable key (`onchain:<txid>:<vout>` or `ln:<paymentId>`). Use it to de-duplicate across pages; don't parse it. |
+| `path` | `ON_CHAIN` / `LIGHTNING` | Which wallet received it. |
+| `amountSats` | integer | Amount received. |
+| `feeSats` | integer \| null | Lightning only: fee the wallet paid to receive. |
+| `timestamp` | integer (epoch ms) | Lightning: when it was received. **On-chain: when a kiosk wallet scan first detected it**, normally within minutes of the deposit. Sort key (newest first). |
+| `status` | `PENDING` / `COMPLETED` / `FAILED` | Show `COMPLETED` as "Received". On-chain `PENDING` means unconfirmed when last checked. |
+| `reference` | string | On-chain txid, or Lightning payment id. For on-chain, link to a block explorer (`https://mempool.space/tx/<reference>`). |
+| `vout` | integer \| null | On-chain output index. |
+| `address` | string \| null | On-chain receive address it landed on. |
+| `method` | string \| null | Lightning only: how it arrived — `LIGHTNING` (invoice), `SPARK` (Spark transfer), `DEPOSIT` (on-chain deposit into the Lightning wallet), `TOKEN`, `WITHDRAW`, `UNKNOWN`. |
+| `note` | string \| null | Lightning only: invoice description and/or `Comment: <LNURL sender comment>`. **Truncated to 200 characters** (ending in `…`). **Set by the payer — untrusted; always HTML-escape it.** |
+| `confirmedAtMs` | integer \| null | On-chain only: when the output was first seen confirmed. |
+| `isBackfill` | boolean | On-chain only: the output was already in the wallet when the kiosk started tracking incoming payments (first scan after the update that added this method, or after a wallet restore), so `timestamp` is **not** the deposit date. Show a marker, e.g. "* date is when first detected". |
+
+`completedSats` is the sum of `COMPLETED` items matching the filter across **all** pages, for a
+"N payments · X sats received" summary line.
+
+**Portal guidance:**
+
+- Mirror the `transactions.list` UI: filters for path / date range / status, page through with
+  `page`, open a detail drawer per item.
+- **Export:** there is no CSV method over Nostr. Page through with `pageSize: 25` until you have
+  `totalCount` items and build the CSV in the portal. Neutralize spreadsheet formula injection
+  in `note` (prefix cells starting with `=`, `+`, `-`, `@` with `'`).
+- A call may first refresh the kiosk's Lightning rows from its wallet (at most every 15 s) and
+  re-check up to 5 pending on-chain deposits against the chain source (at most every 30 s), so
+  it can take a few seconds longer than `transactions.list`. A Lightning payment can therefore
+  appear up to ~15 s late. Don't poll it in a tight loop.
+- **Untrusted content:** anyone can pay the kiosk's public Lightning address, so `note` and the
+  number of Lightning rows are stranger-controlled. Escape `note` everywhere you render it, and
+  expect dust-payment spam to show up as many tiny `COMPLETED` rows.
+- **Privacy:** results include on-chain receive addresses and txids, which link the kiosk's
+  wallet history. Every trusted admin can read them; show them only to people who should see
+  the kiosk's finances.
+- **Oversized responses** (any method): if a result would exceed the NIP-44 size limit, the
+  kiosk now replies `{ok: false, error: "Response too large to send over Nostr; request a
+  smaller page"}` instead of staying silent. Treat it as a cue to lower `pageSize`.
+- Data limitations to surface in the UI, not work around: on-chain dates are detection times; a
+  deposit spent before any kiosk scan saw it won't appear. Lightning history is complete.
+
 ### What intentionally has no Nostr equivalent
 
 - **Session/pairing** (`session.register`/`status`/`heartbeat`/`end`) — Nostr trust is a
   long-lived list, not a per-session pairing ceremony.
-- **CSV export** — an HTTP-file-download concept. Use `transactions.list` and format the results
-  yourself if you need an export — note `pageSize` is capped at 200 server-side regardless of
-  what you request, so a full export means paging through `page` 1, 2, 3… rather than one call
-  with a large `pageSize`.
+- **CSV export** — an HTTP-file-download concept. Use `transactions.list` (or `incoming.list`) and format the results
+  yourself if you need an export — note `pageSize` is capped server-side regardless of
+  what you request (200 for `transactions.list`, 25 for `incoming.list`), so a full export means
+  paging through `page` 1, 2, 3… rather than one call with a large `pageSize`.
 - **WiFi tap-helper toggle** — purely local kiosk-screen UI state to help an operator reach
   Fully Kiosk's native WiFi settings; meaningless remotely.
 - **Relay/portal configuration, and approving/revoking an administrator** — deliberately

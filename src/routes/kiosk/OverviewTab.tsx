@@ -27,6 +27,7 @@ export function OverviewTab({ ctx, checking }: { ctx: KioskCtx; checking: boolea
     { label: t.features.labels.k1Module, method: 'k1.status' },
     { label: t.features.labels.liquidity, method: 'liquidity.get' },
     { label: t.features.labels.transactions, method: 'transactions.list' },
+    { label: t.features.labels.incoming, method: 'incoming.list' },
     { label: t.features.labels.softwareUpdates, method: 'software.get' },
     { label: t.features.labels.appLog, method: 'diagnostics.logcat' },
     { label: t.features.labels.crashes, method: 'diagnostics.crashes' },

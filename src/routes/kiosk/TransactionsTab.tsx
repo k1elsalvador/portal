@@ -91,7 +91,10 @@ function TransactionsTabInner({ ctx }: { ctx: KioskCtx }) {
 
   const buildParams = useCallback(
     (pageIndex: number, pageSize: number): TransactionsListParams => {
-      const params: TransactionsListParams = { page: pageIndex, pageSize }
+      // The UI counts pages from 0 but the wire is 1-based (the kiosk clamps anything lower to 1):
+      // sending pageIndex as-is made page 0 and page 1 both return the first page, so "Next" showed
+      // the same rows again and CSV exports duplicated the first page.
+      const params: TransactionsListParams = { page: pageIndex + 1, pageSize }
       if (path) params.path = path
       if (status) params.status = status
       const now = Date.now()

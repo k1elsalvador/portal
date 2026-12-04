@@ -17,9 +17,9 @@
           "media.list", "media.setEnabled", "media.delete", "media.addFromUrl",
           "wifi.get",
           "k1.status", "k1.command", "k1.log", "k1.log.clear",
-          "liquidity.get", "liquidity.rescan", "liquidity.lightning.resync",
+          "liquidity.get", "liquidity.rescan", "liquidity.lightning.resync", "liquidity.lightning.resetCache",
           "wallet.reset.request", "wallet.reset.status",
-          "transactions.list", "transactions.dashboard",
+          "transactions.list", "transactions.dashboard", "incoming.list",
           "software.get", "software.check", "software.download.start",
           "diagnostics.logcat", "diagnostics.crashes",
           "nostr.status", "status.get"
@@ -125,7 +125,9 @@
         "onchainRetryAttempt": { "type": ["integer", "null"] },
         "onchainRetryRemainingMs": { "type": ["integer", "null"] },
         "onchainScanError": { "type": ["string", "null"], "description": "Message from the most recent failed on-chain scan (full gap-limit scan or the cheap periodic frontier check); null if the last attempt succeeded. A periodic re-check failing does not reset onchain.balanceSats, so without this a stale balance and a confirmed-current one look identical." },
-        "onchainScanErrorAtMs": { "type": ["integer", "null"], "description": "Epoch ms of onchainScanError. Cleared (both fields null) the moment any scan succeeds again." }
+        "onchainScanErrorAtMs": { "type": ["integer", "null"], "description": "Epoch ms of onchainScanError. Cleared (both fields null) the moment any scan succeeds again." },
+        "lightningState": { "type": "string", "enum": ["not_connected", "connecting", "ready", "error"], "description": "Lightning SDK connection state. lightning.balanceSats is only meaningful when \"ready\"; otherwise it is a placeholder 0, not an empty wallet." },
+        "lightningError": { "type": ["string", "null"], "description": "The connect failure message while lightningState is \"error\", null otherwise. The kiosk retries automatically (backoff up to 10 min, and immediately on any network change)." }
       },
       "required": ["walletInitialized", "lightning", "onchain"]
     },
@@ -379,6 +381,51 @@
       }
     },
 
+    "IncomingListParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": { "type": "string", "enum": ["ON_CHAIN", "LIGHTNING"] },
+        "status": { "type": "string", "enum": ["PENDING", "COMPLETED", "FAILED"] },
+        "from": { "type": "integer", "description": "Epoch ms, inclusive." },
+        "to": { "type": "integer", "description": "Epoch ms, exclusive." },
+        "page": { "type": "integer", "minimum": 1, "default": 1 },
+        "pageSize": { "type": "integer", "minimum": 1, "maximum": 25, "default": 15 }
+      }
+    },
+
+    "IncomingPayment": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Opaque: \"onchain:<txid>:<vout>\" or \"ln:<paymentId>\"." },
+        "path": { "type": "string", "enum": ["ON_CHAIN", "LIGHTNING"] },
+        "amountSats": { "type": "integer" },
+        "feeSats": { "type": ["integer", "null"], "description": "Lightning only." },
+        "timestamp": { "type": "integer", "description": "Epoch ms. Lightning: when received. On-chain: when a wallet scan first detected the output." },
+        "status": { "type": "string", "enum": ["PENDING", "COMPLETED", "FAILED"] },
+        "reference": { "type": "string", "description": "On-chain txid or Lightning SDK payment id." },
+        "vout": { "type": ["integer", "null"] },
+        "address": { "type": ["string", "null"], "description": "On-chain receive address." },
+        "method": { "type": ["string", "null"], "description": "Lightning only: Breez SDK PaymentMethod (LIGHTNING, SPARK, DEPOSIT, ...)." },
+        "note": { "type": ["string", "null"], "maxLength": 201, "description": "Lightning only: invoice description and/or LNURL sender comment. Truncated to 200 chars plus a trailing ellipsis. Payer-controlled: untrusted, always escape." },
+        "confirmedAtMs": { "type": ["integer", "null"], "description": "On-chain only: when the output was first seen confirmed." },
+        "isBackfill": { "type": "boolean", "description": "On-chain only: already in the wallet when tracking started, so timestamp is not the deposit time." }
+      },
+      "required": ["id", "path", "amountSats", "timestamp", "status", "reference", "isBackfill"]
+    },
+
+    "IncomingPaymentPage": {
+      "type": "object",
+      "properties": {
+        "items": { "type": "array", "items": { "$ref": "#/$defs/IncomingPayment" } },
+        "totalCount": { "type": "integer" },
+        "completedSats": { "type": "integer", "description": "Sum of COMPLETED rows matching the filter, across all pages." },
+        "page": { "type": "integer" },
+        "pageSize": { "type": "integer" }
+      },
+      "required": ["items", "totalCount", "completedSats", "page", "pageSize"]
+    },
+
     "SoftwareDownloadStartResult": {
       "type": "object",
       "additionalProperties": false,
@@ -495,12 +542,14 @@
     "liquidity.get":             { "gated": false, "params": null, "result": { "$ref": "#/$defs/LiquidityDto" } },
     "liquidity.rescan":          { "gated": false, "params": null, "result": { "$ref": "#/$defs/OkAck" } },
     "liquidity.lightning.resync": { "gated": false, "params": null, "result": { "$ref": "#/$defs/LiquidityDto" } },
+    "liquidity.lightning.resetCache": { "gated": true, "params": null, "result": { "$ref": "#/$defs/LiquidityDto" }, "errors": { "409": "No wallet on this kiosk, or a Lightning payout is in progress" } },
 
     "wallet.reset.request":     { "gated": true,  "params": { "$ref": "#/$defs/WalletResetRequestParams" }, "result": { "$ref": "#/$defs/OkAck" }, "errors": { "409": "Reset already pending, or the stated amount doesn't match the current balance" } },
     "wallet.reset.status":      { "gated": false, "params": null, "result": { "$ref": "#/$defs/WalletResetStatusResult" } },
 
     "transactions.list":        { "gated": false, "params": { "$ref": "#/$defs/TransactionsListParams" }, "result": { "$ref": "#/$defs/TransactionHistoryPage" } },
     "transactions.dashboard":   { "gated": false, "params": null, "result": { "$ref": "#/$defs/DashboardTransactionMetrics" } },
+    "incoming.list":            { "gated": false, "params": { "$ref": "#/$defs/IncomingListParams" }, "result": { "$ref": "#/$defs/IncomingPaymentPage" } },
 
     "software.get":              { "gated": false, "params": null, "result": { "$ref": "#/$defs/SoftwareInfoDto" } },
     "software.check":            { "gated": false, "params": null, "result": { "$ref": "#/$defs/SoftwareUpdateCheckResultDto" } },
